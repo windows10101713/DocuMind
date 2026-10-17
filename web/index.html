@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="DocuMind document knowledge workspace" />
-    <title>DocuMind | Evidence-first workspace</title>
+    <meta name="description" content="문서를 읽고 근거를 확인하며 안전하게 수정하는 DocuMind 작업공간" />
+    <title>DocuMind | 문서 작업공간</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -12,72 +12,162 @@
       <header class="topbar">
         <a class="brand" href="./index.html" aria-label="DocuMind home">
           <span class="brand-mark">DM</span>
-          <span><strong>DocuMind</strong><small>Evidence-first knowledge workspace</small></span>
+          <span><strong>DocuMind</strong><small>근거 중심 문서 작업공간</small></span>
         </a>
-        <span id="connectionBadge" class="status-badge">Checking API...</span>
+        <div class="topbar-actions">
+          <span id="connectionBadge" class="status-badge">연결 확인 중</span>
+          <div id="accountControls" class="account-controls" hidden>
+            <span id="accountEmail"></span>
+            <button id="logoutButton" class="text-button" type="button">로그아웃</button>
+          </div>
+        </div>
       </header>
 
+      <section id="authScreen" class="auth-screen" aria-labelledby="authTitle">
+        <div class="auth-panel">
+          <p class="step">DOCUMIND 계정</p>
+          <h1 id="authTitle">로그인</h1>
+          <p id="authDescription" class="panel-copy">계정에 로그인해 내 문서와 작업공간을 이어서 사용하세요.</p>
+          <div class="mode-switch auth-mode-switch" role="group" aria-label="계정 작업">
+            <button id="loginModeButton" type="button" aria-pressed="true">로그인</button>
+            <button id="registerModeButton" type="button" aria-pressed="false">계정 만들기</button>
+          </div>
+          <form id="authForm" class="auth-form">
+            <label for="authEmail">이메일</label>
+            <input id="authEmail" type="email" maxlength="254" autocomplete="email" required />
+            <label for="authPassword">비밀번호</label>
+            <input id="authPassword" type="password" maxlength="128" autocomplete="current-password" required />
+            <p id="authPasswordHint" class="auth-hint" hidden>비밀번호는 12자 이상이어야 합니다.</p>
+            <button id="authSubmit" class="primary-button" type="submit">로그인</button>
+            <p id="authFeedback" class="feedback" role="status"></p>
+          </form>
+        </div>
+      </section>
+
+      <div id="appContent" hidden>
       <section class="hero compact-hero">
         <div class="hero-copy">
-          <p class="eyebrow">YOUR DOCUMENTS, PROPERLY GROUNDED</p>
-          <h1>Ask your documents.<em>See the evidence.</em></h1>
-          <p class="intro">PDF와 Markdown을 업로드하고, 문서에 실제로 존재하는 내용만 질문하세요.</p>
-        </div>
-        <div class="stats hero-stats">
-          <div><strong>20MB</strong><span>per file</span></div>
-          <div><strong>PDF / MD</strong><span>MVP formats</span></div>
-          <div><strong>0.70+</strong><span>retrieval threshold</span></div>
+          <p class="eyebrow">문서에서 찾고, 근거로 확인</p>
+          <h1>문서에 묻고,<em>근거로 확인하세요.</em></h1>
+          <p class="intro">PDF, Office, 표 데이터와 코드 문서를 한곳에서 읽고, 근거를 확인하며 수정하세요.</p>
         </div>
       </section>
 
       <section class="dashboard-grid">
         <section class="upload-panel" aria-labelledby="uploadTitle">
           <div class="panel-heading">
-            <div><p class="step">STEP 01</p><h2 id="uploadTitle">Add a source document</h2></div>
-            <span class="ready-dot">Ready</span>
+            <div><p class="step">STEP 01</p><h2 id="uploadTitle">문서 업로드</h2></div>
+            <span class="ready-dot">업로드 준비</span>
           </div>
           <form id="uploadForm">
             <label id="dropZone" class="drop-zone" for="fileInput">
               <span class="upload-icon">+</span>
               <strong>파일을 선택하거나 여기에 놓으세요</strong>
-              <span>PDF, Markdown · 최대 20MB</span>
-              <input id="fileInput" name="file" type="file" accept=".pdf,.md,.markdown" />
+              <span>PDF, Office, 텍스트 · 최대 50MB</span>
+              <input id="fileInput" name="file" type="file" accept=".pdf,.md,.markdown,.txt,.rst,.csv,.tsv,.json,.jsonl,.yaml,.yml,.toml,.xml,.html,.htm,.rtf,.docx,.pptx,.xlsx,.xls,.odt,.ods,.odp,.epub" />
             </label>
             <div id="filePreview" class="file-preview empty">선택된 파일이 없습니다.</div>
             <button id="uploadButton" class="primary-button" type="submit">문서 업로드</button>
             <p id="uploadStatus" class="feedback" role="status"></p>
           </form>
-          <div class="next-steps"><div><span>Next</span><strong>Processing & indexing</strong></div><div><span>Then</span><strong>Ask with sources</strong></div></div>
         </section>
 
         <section class="panel question-panel" aria-labelledby="questionTitle">
-          <div class="panel-heading"><div><p class="step">STEP 02</p><h2 id="questionTitle">Ask your workspace</h2></div><span class="ready-dot">Grounded</span></div>
+          <div class="panel-heading"><div><p class="step">STEP 02</p><h2 id="questionTitle">문서에 질문하거나 수정 요청</h2></div><span id="questionModeBadge" class="ready-dot">근거</span></div>
+          <div class="mode-switch" role="group" aria-label="작업 모드">
+            <button id="askModeButton" type="button" aria-pressed="true">질문</button>
+            <button id="editModeButton" type="button" aria-pressed="false">수정 요청</button>
+          </div>
+          <div id="step2EditTarget" class="step2-edit-target" hidden>
+            <label for="step2EditDocument">수정할 문서</label>
+            <select id="step2EditDocument" aria-label="수정할 문서" disabled><option value="">업로드된 문서가 없습니다</option></select>
+          </div>
           <form id="questionForm" class="question-form">
-            <label for="questionInput">질문</label>
+            <label id="questionInputLabel" for="questionInput">질문</label>
             <textarea id="questionInput" maxlength="1000" placeholder="예: 이 문서의 핵심 요구사항은 무엇인가요?"></textarea>
             <button id="questionButton" class="primary-button" type="submit">문서에 질문하기</button>
           </form>
           <div id="answerBox" class="answer-box empty">문서를 업로드한 뒤 질문하면 근거가 여기에 표시됩니다.</div>
+          <p id="step2EditStatus" class="feedback" role="status"></p>
+          <div id="step2EditProposal" class="change-proposal" hidden></div>
         </section>
+      </section>
+
+      <section class="workspace-panel panel" aria-labelledby="workspaceTitle">
+        <div class="section-heading workspace-heading">
+          <div><p class="step">폴더 작업공간</p><h2 id="workspaceTitle">폴더 안의 파일을 분석하고 수정하세요</h2><p class="panel-copy">파일 변경은 제안을 확인하고 승인한 뒤 적용됩니다.</p></div>
+          <div class="workspace-heading-actions"><span class="ready-dot">격리됨</span><button id="deleteWorkspaceButton" class="danger-button" type="button" disabled>작업공간 삭제</button><button id="workspaceToggle" class="text-button" type="button" aria-controls="workspaceContent" aria-expanded="false">작업공간 열기</button></div>
+        </div>
+        <div id="workspaceContent" hidden>
+          <div class="workspace-upload-row">
+            <label class="folder-picker" for="folderInput"><span class="picker-icon">▤</span><strong>폴더 선택</strong><small>최대 100MB · 500개 파일</small><input id="folderInput" type="file" webkitdirectory directory multiple /></label>
+            <label class="folder-picker" for="archiveInput"><span class="picker-icon">ZIP</span><strong>ZIP 선택</strong><small>압축 후 최대 100MB</small><input id="archiveInput" type="file" accept=".zip,application/zip" /></label>
+            <div class="workspace-upload-info"><strong>안전 제한</strong><span>압축 해제 최대 500MB · 2,000개 항목</span><span>코드/문서는 분석만 하며 실행하지 않음</span></div>
+          </div>
+          <p id="workspaceStatus" class="feedback" role="status"></p>
+
+          <div class="workspace-tools">
+            <section class="workspace-files-panel">
+              <div class="section-heading"><h3>작업공간 파일</h3><select id="workspaceSelect" aria-label="작업공간 선택"><option value="">폴더 또는 ZIP을 먼저 여세요</option></select></div>
+              <div id="workspaceFiles" class="workspace-file-list"><p class="empty-copy">작업할 폴더가 아직 없습니다.</p></div>
+              <pre id="workspacePreview" class="workspace-preview">파일을 선택하면 읽기 전용 미리보기를 표시합니다.</pre>
+            </section>
+            <section class="workspace-assistant-panel ai-edit-panel">
+              <div class="panel-heading">
+                <div><p class="step">STEP 03</p><h2 id="workspaceAssistantTitle">폴더를 분석하거나 수정 요청</h2></div>
+                <span id="workspaceAssistantBadge" class="ready-dot">답변만</span>
+              </div>
+              <div class="mode-switch workspace-mode-switch" role="group" aria-label="폴더 작업 모드">
+                <button id="workspaceAnalysisModeButton" type="button" aria-pressed="true">질문</button>
+                <button id="workspaceEditModeButton" type="button" aria-pressed="false">수정 요청</button>
+              </div>
+              <form id="workspaceAskForm" class="question-form">
+                <label id="workspacePromptLabel" for="workspacePrompt">폴더 질문</label>
+                <textarea id="workspacePrompt" maxlength="3000" placeholder="예: 프로젝트의 구조와 실행 방법을 알려줘."></textarea>
+                <button id="workspaceAskButton" class="primary-button" type="submit">폴더에 질문하기</button>
+              </form>
+              <div id="workspaceAnswer" class="answer-box workspace-answer empty">폴더 파일을 읽고 답변합니다. 질문 모드에서는 파일을 변경하지 않습니다.</div>
+              <div id="changeProposal" class="change-proposal" hidden></div>
+            </section>
+          </div>
+        </div>
       </section>
 
       <section class="content-grid">
         <section class="panel" aria-labelledby="documentsTitle">
-          <div class="section-heading"><div><p class="step">SOURCES</p><h2 id="documentsTitle">Your documents</h2></div><button id="refreshDocuments" class="text-button" type="button">새로고침</button></div>
+          <div class="section-heading"><div><p class="step">문서</p><h2 id="documentsTitle">내 문서</h2></div><button id="refreshDocuments" class="text-button" type="button">새로고침</button></div>
           <div id="documentList" class="document-list"><p class="empty-copy">아직 등록된 문서가 없습니다.</p></div>
+          <section id="documentEditPanel" class="document-edit-panel ai-edit-panel" aria-labelledby="documentEditTitle" hidden>
+            <div class="section-heading ai-edit-heading">
+              <div><p class="step">AI 수정 제안</p><h3 id="documentEditTitle">파일 수정</h3><p id="documentEditModeNote" class="panel-copy"></p></div>
+              <button id="closeDocumentEditor" class="text-button" type="button">닫기</button>
+            </div>
+            <p id="documentEditFilename" class="document-edit-filename"></p>
+            <form id="documentEditForm" class="ai-edit-form">
+              <label for="documentEditPrompt">수정 요청</label>
+              <textarea id="documentEditPrompt" class="ai-edit-textarea" maxlength="3000" placeholder="예: 요약을 앞에 추가하고 중복 문장을 정리해줘."></textarea>
+              <button id="documentEditSubmit" class="primary-button" type="submit">수정안 만들기</button>
+            </form>
+            <p id="documentEditStatus" class="feedback" role="status"></p>
+            <div id="documentEditProposal" class="change-proposal" hidden></div>
+          </section>
         </section>
         <section class="panel" aria-labelledby="historyTitle">
-          <div class="section-heading"><div><p class="step">HISTORY</p><h2 id="historyTitle">Recent questions</h2></div><button id="refreshHistory" class="text-button" type="button">새로고침</button></div>
+          <div class="section-heading"><div><p class="step">기록</p><h2 id="historyTitle">최근 질문</h2></div><button id="refreshHistory" class="text-button" type="button">새로고침</button></div>
           <div id="historyList" class="history-list"><p class="empty-copy">아직 질문 기록이 없습니다.</p></div>
         </section>
       </section>
 
-      <section class="workspace-strip" aria-label="Product principles">
-        <article><span>01</span><h3>Private by default</h3><p>사용자별 문서와 질문 기록을 분리합니다.</p></article>
-        <article><span>02</span><h3>Evidence attached</h3><p>답변마다 문서명과 페이지 또는 청크를 표시합니다.</p></article>
-        <article><span>03</span><h3>No unsupported claims</h3><p>근거를 찾지 못하면 답변하지 않습니다.</p></article>
-      </section>
-      <footer class="footer"><span>DocuMind local workspace</span><a href="../README.md">Project documentation</a></footer>
+      <details class="principles-details">
+        <summary>보안 및 답변 원칙</summary>
+        <section class="workspace-strip" aria-label="Product principles">
+          <article><span>01</span><h3>기본 비공개</h3><p>문서와 질문 기록을 로컬 작업공간에서 관리합니다.</p></article>
+          <article><span>02</span><h3>근거 표시</h3><p>답변에 문서명과 페이지 또는 위치를 함께 표시합니다.</p></article>
+          <article><span>03</span><h3>근거 우선</h3><p>자료에서 뒷받침하지 못하는 답은 단정하지 않습니다.</p></article>
+        </section>
+      </details>
+      <footer class="footer"><span>DocuMind 로컬 작업공간</span><a href="../README.md">프로젝트 문서</a></footer>
+      </div>
     </main>
     <script src="./app.js" defer></script>
   </body>
