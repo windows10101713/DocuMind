@@ -1,0 +1,8 @@
+name: documind
+metadata:
+  template: documind
+services:
+  web:
+    project: .
+    language: python
+    host: appservice

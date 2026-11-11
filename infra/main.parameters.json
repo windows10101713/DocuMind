@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": { "value": "documind" },
+    "location": { "value": "koreacentral" },
+    "sessionId": { "value": "9aa26646-53bf-4e39-94dc-1ece85928ef6" },
+    "deployedBy": { "value": "김유준" },
+    "createdAt": { "value": "2026-11-01T11:26:17.5060837+09:00" },
+    "resourceGroupName": { "value": "rg-vpr-test-krc-01" },
+    "appServiceName": { "value": "azapp5zsqp6ssyr2k6" },
+    "appServicePlanName": { "value": "azasp5zsqp6ssyr2k6" },
+    "azureOpenAiAccountName": { "value": "lpsaoai6683krc01" },
+    "azureOpenAiDeployment": { "value": "gpt-4.1-mini-gs" },
+    "dataDirectory": { "value": "/home/data" }
+  }
+}

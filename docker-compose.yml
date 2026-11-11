@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: documind
       POSTGRES_USER: documind
-      POSTGRES_PASSWORD: documind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     ports:
       - "5432:5432"
     volumes:

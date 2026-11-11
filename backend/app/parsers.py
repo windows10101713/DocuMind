@@ -28,6 +28,18 @@ class ExtractedSection:
 TEXT_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".rst", ".csv", ".tsv", ".json", ".jsonl",
     ".yaml", ".yml", ".toml", ".xml", ".html", ".htm", ".rtf",
+    ".log", ".ini", ".cfg", ".conf", ".properties", ".sql", ".py", ".pyw", ".ipynb",
+    ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".java", ".kt", ".kts", ".scala",
+    ".go", ".rs", ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx",
+    ".cs", ".fs", ".fsx", ".vb", ".php", ".rb", ".swift", ".sh", ".bash", ".zsh",
+    ".ps1", ".psm1", ".bat", ".cmd", ".css", ".scss", ".sass", ".less", ".vue", ".svelte",
+    ".graphql", ".gql", ".proto", ".tf", ".hcl", ".bicep", ".cmake", ".mk", ".diff",
+    ".patch", ".tex", ".bib", ".adoc", ".org",
+    ".astro", ".bazel", ".bzl", ".cabal", ".clj", ".cljs", ".cljc", ".dart", ".elm",
+    ".erl", ".ex", ".exs", ".fish", ".gradle", ".graphqls", ".groovy", ".hrl", ".hs",
+    ".jl", ".lhs", ".lua", ".m", ".mm", ".ml", ".mli", ".mod", ".nix", ".pas",
+    ".pl", ".pm", ".pp", ".purs", ".r", ".sol", ".sum", ".sv", ".tfvars", ".v",
+    ".vhd", ".vhdl", ".zig",
 }
 OFFICE_ZIP_EXTENSIONS = {".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp", ".epub"}
 LEGACY_EXCEL_EXTENSIONS = {".xls"}
@@ -40,6 +52,7 @@ MAX_PRESENTATION_SLIDES = 500
 MAX_SPREADSHEET_CELLS = 100_000
 MAX_SPREADSHEET_SHEETS = 100
 MAX_SECTION_CHARS = 2_000_000
+MAX_NOTEBOOK_CELLS = 10_000
 
 
 class DocumentParseError(ValueError):
@@ -133,9 +146,18 @@ def validate_document_content(extension: str, content: bytes) -> None:
     if b"\x00" in content:
         raise DocumentParseError("BINARY_CONTENT_NOT_ALLOWED", "텍스트 문서에 바이너리 데이터가 포함되어 있습니다.")
     try:
-        content.decode("utf-8-sig")
+        text = content.decode("utf-8-sig")
     except UnicodeDecodeError as exception:
         raise DocumentParseError("INVALID_TEXT_ENCODING", "텍스트 파일은 UTF-8 인코딩이어야 합니다.") from exception
+    if extension == ".ipynb":
+        try:
+            notebook = json.loads(text)
+        except json.JSONDecodeError as exception:
+            raise DocumentParseError("INVALID_NOTEBOOK", "Jupyter 노트북 JSON 구조가 올바르지 않습니다.") from exception
+        if not isinstance(notebook, dict) or not isinstance(notebook.get("cells"), list):
+            raise DocumentParseError("INVALID_NOTEBOOK", "Jupyter 노트북에 cells 목록이 없습니다.")
+        if len(notebook["cells"]) > MAX_NOTEBOOK_CELLS:
+            raise DocumentParseError("TOO_MANY_NOTEBOOK_CELLS", "노트북은 최대 10,000개 셀까지 지원합니다.")
 
 
 def _read_text(content: bytes) -> str:
@@ -273,6 +295,23 @@ def _epub_sections(content: bytes) -> list[ExtractedSection]:
         return sections
 
 
+def _notebook_sections(content: bytes) -> list[ExtractedSection]:
+    notebook = json.loads(_read_text(content))
+    sections = []
+    for cell_number, cell in enumerate(notebook["cells"], start=1):
+        if not isinstance(cell, dict):
+            continue
+        cell_type = cell.get("cell_type", "cell")
+        if cell_type not in {"markdown", "code", "raw"}:
+            continue
+        source = cell.get("source", "")
+        if isinstance(source, list):
+            source = "".join(part for part in source if isinstance(part, str))
+        if isinstance(source, str) and source.strip():
+            sections.append(ExtractedSection(f"cell {cell_number} ({cell_type})", source.strip()))
+    return sections
+
+
 def extract_document_sections(extension: str, content: bytes) -> list[ExtractedSection]:
     extension = extension.lower()
     validate_document_content(extension, content)
@@ -281,7 +320,7 @@ def extract_document_sections(extension: str, content: bytes) -> list[ExtractedS
         if len(reader.pages) > MAX_PDF_PAGES:
             raise DocumentParseError("TOO_MANY_PDF_PAGES", "PDF는 최대 500페이지까지 지원합니다.")
         return [ExtractedSection(f"page {page_number}", page.extract_text() or "") for page_number, page in enumerate(reader.pages, start=1)]
-    if extension in {".md", ".markdown", ".txt", ".rst", ".yaml", ".yml", ".toml", ".json", ".jsonl"}:
+    if extension in TEXT_EXTENSIONS - {".csv", ".tsv", ".html", ".htm", ".xml", ".rtf", ".ipynb"}:
         text = _read_text(content)
         if extension == ".json":
             text = json.dumps(json.loads(text), ensure_ascii=False, indent=2)
@@ -313,6 +352,8 @@ def extract_document_sections(extension: str, content: bytes) -> list[ExtractedS
         return _odf_sections(content, extension)
     if extension == ".epub":
         return _epub_sections(content)
+    if extension == ".ipynb":
+        return _notebook_sections(content)
     raise DocumentParseError("UNSUPPORTED_FILE_TYPE", "지원하지 않는 문서 형식입니다.")
 
 

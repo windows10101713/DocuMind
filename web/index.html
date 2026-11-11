@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="문서를 읽고 근거를 확인하며 안전하게 수정하는 DocuMind 작업공간" />
     <title>DocuMind | 문서 작업공간</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=2026110806" />
   </head>
   <body>
     <main class="shell">
@@ -15,26 +15,148 @@
           <span><strong>DocuMind</strong><small>근거 중심 문서 작업공간</small></span>
         </a>
         <div class="topbar-actions">
+          <button id="helpButton" class="text-button utility-button" type="button">도움말</button>
+          <button id="settingsButton" class="text-button utility-button" type="button">설정</button>
           <span id="connectionBadge" class="status-badge">연결 확인 중</span>
           <div id="accountControls" class="account-controls" hidden>
-            <span id="accountEmail"></span>
+            <span id="accountIdentity"></span>
             <button id="logoutButton" class="text-button" type="button">로그아웃</button>
           </div>
         </div>
       </header>
 
+      <dialog id="helpDialog" class="app-dialog" aria-labelledby="helpDialogTitle">
+        <div class="dialog-heading">
+          <div><p class="step">DOCUMIND GUIDE</p><h2 id="helpDialogTitle">도움말</h2></div>
+          <button class="text-button" type="button" data-close-dialog>닫기</button>
+        </div>
+        <div class="dialog-content">
+          <section>
+            <h3>빠른 시작</h3>
+            <ol class="help-steps">
+              <li>문서를 업로드하고 상태가 <strong>준비됨</strong>으로 바뀔 때까지 기다립니다.</li>
+              <li>질문하면 업로드한 자료에서 근거를 찾고 답변 아래에 출처와 발췌 내용을 표시합니다.</li>
+              <li>자료가 뒷받침하지 못하면 추측하지 않고 근거 부족을 안내합니다.</li>
+              <li>수정 요청은 변경 전/후를 검토하고 직접 승인해야 적용됩니다.</li>
+              <li>폴더는 폴더 작업공간에서 열고 질문하거나 변경안을 만들 수 있습니다.</li>
+              <li>잘못 올린 문서는 <strong>내 문서</strong> 목록의 삭제 버튼으로 지울 수 있습니다.</li>
+            </ol>
+          </section>
+          <section>
+            <h3>DocuMind가 다른 점</h3>
+            <p class="dialog-note">일반 대화형 AI와 달리, DocuMind는 업로드한 문서와 폴더에서 관련 내용을 검색해 답변마다 근거 위치를 보여주는 작업 흐름에 초점을 둡니다. 인용을 확인하면 검토에 도움이 되지만 오류나 환각을 완전히 없앤다고 보장하지는 않습니다.</p>
+          </section>
+          <section>
+            <h3>사용 대상</h3>
+            <p class="dialog-note">강의자료와 논문을 다루는 학생·교사, 코드와 프로젝트 파일을 다루는 개발자, 문서 검색·검토가 잦은 소규모 팀을 위한 작업공간입니다.</p>
+          </section>
+          <section>
+            <h3>지원 파일 형식</h3>
+            <label class="format-filter-label" for="helpFormatFilter">확장자 검색</label>
+            <input id="helpFormatFilter" class="format-filter" type="search" placeholder="예: .pdf, .astro" autocomplete="off" />
+            <p id="helpFormatCount" class="dialog-note" role="status" aria-live="polite">지원 형식을 불러오는 중입니다.</p>
+            <p id="helpSupportedFormats" class="format-list">API에서 형식 목록을 불러오는 중입니다.</p>
+            <p id="helpUploadLimits" class="dialog-note">문서 최대 크기와 계정별 개수 확인 중</p>
+          </section>
+          <section>
+            <h3>오류 코드와 안전 차단</h3>
+            <label class="format-filter-label" for="helpIssueFilter">오류 코드 또는 상황 검색</label>
+            <input id="helpIssueFilter" class="format-filter" type="search" placeholder="예: ZIP, 50MB, INVALID_FILE_SIGNATURE" autocomplete="off" />
+            <p id="helpIssueCount" class="dialog-note" role="status" aria-live="polite">안내를 불러오는 중입니다.</p>
+            <div id="helpSafetyLimits" class="help-safety-list"></div>
+            <div id="helpErrorGuide" class="help-error-list"></div>
+          </section>
+          <section>
+            <h3>안전 및 개인정보</h3>
+            <ul class="help-list">
+              <li>코드와 스크립트는 텍스트로만 읽으며 실행하지 않습니다. 노트북 출력 결과도 읽지 않습니다.</li>
+              <li>질문 시 관련 문서 내용이 설정된 Azure OpenAI 서비스로 전송될 수 있습니다. 비밀번호, API 키, 인증서 등 비밀정보는 올리지 마세요.</li>
+              <li>PDF가 스캔 이미지뿐이면 OCR이 되지 않아 검색 가능한 텍스트가 없을 수 있습니다.</li>
+              <li>AI 변경안은 승인 전에는 파일에 반영되지 않습니다.</li>
+            </ul>
+          </section>
+          <section>
+            <h3>작업공간 제한</h3>
+            <p class="dialog-note">폴더 최대 100MB/500개 파일, ZIP 최대 100MB, 압축 해제 최대 500MB/2,000개 항목입니다. 민감한 파일과 빌드 산출물은 제외하고 올리세요.</p>
+          </section>
+        </div>
+      </dialog>
+
+      <dialog id="settingsDialog" class="app-dialog settings-dialog" aria-labelledby="settingsDialogTitle">
+        <div class="dialog-heading">
+          <div><p class="step">PREFERENCES</p><h2 id="settingsDialogTitle">설정</h2></div>
+          <button class="text-button" type="button" data-close-dialog>닫기</button>
+        </div>
+        <div class="settings-tabs" role="tablist" aria-label="설정 범주">
+          <button id="accountSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="true" aria-controls="accountSettingsPanel">계정</button>
+          <button id="uiSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="uiSettingsPanel">화면</button>
+        </div>
+        <div class="dialog-content">
+          <section id="accountSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="accountSettingsTab">
+            <div id="settingsSignedOut"><p class="dialog-note">계정 설정을 보려면 로그인하거나 게스트로 시작하세요.</p></div>
+            <div id="settingsSignedIn" hidden>
+              <p class="setting-section-title">현재 계정</p>
+              <p id="settingsAccountIdentity" class="account-identity"></p>
+              <p id="guestAccountNote" class="dialog-note" hidden>게스트 데이터는 7일 뒤 정리됩니다. 그 전에 닉네임 계정으로 전환하면 문서와 기록을 유지합니다.</p>
+              <form id="upgradeGuestForm" class="auth-form" hidden>
+                <label for="upgradeUsername">닉네임</label>
+                <input id="upgradeUsername" type="text" minlength="3" maxlength="32" autocomplete="username" placeholder="예: aurora.student" required />
+                <label for="upgradePassword">새 비밀번호</label>
+                <input id="upgradePassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required />
+                <button class="primary-button" type="submit">계정으로 전환</button>
+              </form>
+              <form id="changePasswordForm" class="auth-form" hidden>
+                <label for="currentPassword">현재 비밀번호</label>
+                <input id="currentPassword" type="password" maxlength="128" autocomplete="current-password" required />
+                <label for="newPassword">새 비밀번호</label>
+                <input id="newPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required />
+                <button class="primary-button" type="submit">비밀번호 변경</button>
+              </form>
+              <p id="accountSettingsFeedback" class="feedback" role="status"></p>
+            </div>
+          </section>
+          <section id="uiSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="uiSettingsTab" hidden>
+            <label class="setting-row" for="listPreviewSetting">
+              <span><strong>목록 미리보기</strong><small>문서와 질문 기록에서 처음 표시할 항목 수</small></span>
+              <select id="listPreviewSetting">
+                <option value="4">4개</option>
+                <option value="8">8개</option>
+                <option value="12">12개</option>
+              </select>
+            </label>
+            <label class="setting-row" for="autoOpenWorkspaceSetting">
+              <span><strong>작업공간 자동 펼치기</strong><small>로그인하면 폴더 분석·수정 작업공간을 펼쳐 표시</small></span>
+              <input id="autoOpenWorkspaceSetting" type="checkbox" />
+            </label>
+            <label class="setting-row" for="autoOpenHelpSetting">
+              <span><strong>로그인 후 도움말 열기</strong><small>로그인할 때 빠른 시작과 안전 안내 표시</small></span>
+              <input id="autoOpenHelpSetting" type="checkbox" />
+            </label>
+            <p class="dialog-note">화면 설정은 현재 브라우저에만 저장됩니다.</p>
+            <p id="settingsFeedback" class="feedback" role="status"></p>
+            <div class="dialog-actions">
+              <button id="resetSettingsButton" class="text-button" type="button">기본값</button>
+              <button id="saveSettingsButton" class="primary-button" type="button">설정 저장</button>
+            </div>
+          </section>
+        </div>
+      </dialog>
+
       <section id="authScreen" class="auth-screen" aria-labelledby="authTitle">
         <div class="auth-panel">
           <p class="step">DOCUMIND 계정</p>
           <h1 id="authTitle">로그인</h1>
-          <p id="authDescription" class="panel-copy">계정에 로그인해 내 문서와 작업공간을 이어서 사용하세요.</p>
+          <p id="authDescription" class="panel-copy">흩어진 자료에서 근거를 찾고 출처와 함께 답변을 확인하세요. 수정안은 직접 검토하고 승인한 뒤 적용됩니다.</p>
           <div class="mode-switch auth-mode-switch" role="group" aria-label="계정 작업">
             <button id="loginModeButton" type="button" aria-pressed="true">로그인</button>
             <button id="registerModeButton" type="button" aria-pressed="false">계정 만들기</button>
           </div>
+          <div id="authAlternativeActions" class="auth-alternative-actions">
+            <button id="guestModeButton" class="secondary-button" type="button">게스트로 시작</button>
+          </div>
           <form id="authForm" class="auth-form">
-            <label for="authEmail">이메일</label>
-            <input id="authEmail" type="email" maxlength="254" autocomplete="email" required />
+            <label id="authIdentityLabel" for="authIdentity">닉네임 또는 기존 이메일</label>
+            <input id="authIdentity" type="text" minlength="3" maxlength="254" autocomplete="username" placeholder="닉네임 또는 기존 이메일" required />
             <label for="authPassword">비밀번호</label>
             <input id="authPassword" type="password" maxlength="128" autocomplete="current-password" required />
             <p id="authPasswordHint" class="auth-hint" hidden>비밀번호는 12자 이상이어야 합니다.</p>
@@ -49,7 +171,7 @@
         <div class="hero-copy">
           <p class="eyebrow">문서에서 찾고, 근거로 확인</p>
           <h1>문서에 묻고,<em>근거로 확인하세요.</em></h1>
-          <p class="intro">PDF, Office, 표 데이터와 코드 문서를 한곳에서 읽고, 근거를 확인하며 수정하세요.</p>
+          <p class="intro">많은 파일 사이에서 내용의 근거로 찾고, 출처를 확인하세요. 수정안은 직접 검토하고 승인한 뒤 적용됩니다.</p>
         </div>
       </section>
 
@@ -63,12 +185,15 @@
             <label id="dropZone" class="drop-zone" for="fileInput">
               <span class="upload-icon">+</span>
               <strong>파일을 선택하거나 여기에 놓으세요</strong>
-              <span>PDF, Office, 텍스트 · 최대 50MB</span>
-              <input id="fileInput" name="file" type="file" accept=".pdf,.md,.markdown,.txt,.rst,.csv,.tsv,.json,.jsonl,.yaml,.yml,.toml,.xml,.html,.htm,.rtf,.docx,.pptx,.xlsx,.xls,.odt,.ods,.odp,.epub" />
+              <span id="uploadFormatSummary">지원 형식 확인 중</span>
+              <input id="fileInput" name="file" type="file" />
             </label>
             <div id="filePreview" class="file-preview empty">선택된 파일이 없습니다.</div>
             <button id="uploadButton" class="primary-button" type="submit">문서 업로드</button>
-            <p id="uploadStatus" class="feedback" role="status"></p>
+            <div class="upload-result-row">
+              <p id="uploadStatus" class="feedback" role="status"></p>
+              <button id="deleteUploadedDocumentButton" class="delete-upload-button" type="button" hidden>방금 업로드한 파일 삭제</button>
+            </div>
           </form>
         </section>
 
@@ -77,6 +202,10 @@
           <div class="mode-switch" role="group" aria-label="작업 모드">
             <button id="askModeButton" type="button" aria-pressed="true">질문</button>
             <button id="editModeButton" type="button" aria-pressed="false">수정 요청</button>
+          </div>
+          <div id="step2AskTarget" class="step2-edit-target">
+            <label for="step2AskDocument">질문할 문서</label>
+            <select id="step2AskDocument" aria-label="질문할 문서" required disabled><option value="">문서를 선택하세요</option></select>
           </div>
           <div id="step2EditTarget" class="step2-edit-target" hidden>
             <label for="step2EditDocument">수정할 문서</label>
@@ -96,7 +225,7 @@
       <section class="workspace-panel panel" aria-labelledby="workspaceTitle">
         <div class="section-heading workspace-heading">
           <div><p class="step">폴더 작업공간</p><h2 id="workspaceTitle">폴더 안의 파일을 분석하고 수정하세요</h2><p class="panel-copy">파일 변경은 제안을 확인하고 승인한 뒤 적용됩니다.</p></div>
-          <div class="workspace-heading-actions"><span class="ready-dot">격리됨</span><button id="deleteWorkspaceButton" class="danger-button" type="button" disabled>작업공간 삭제</button><button id="workspaceToggle" class="text-button" type="button" aria-controls="workspaceContent" aria-expanded="false">작업공간 열기</button></div>
+          <div class="workspace-heading-actions"><span class="ready-dot">격리됨</span><button id="downloadWorkspaceButton" class="text-button" type="button" disabled>작업공간 ZIP 다운로드</button><button id="deleteWorkspaceButton" class="danger-button" type="button" disabled>작업공간 삭제</button><button id="workspaceToggle" class="text-button" type="button" aria-controls="workspaceContent" aria-expanded="false">작업공간 열기</button></div>
         </div>
         <div id="workspaceContent" hidden>
           <div class="workspace-upload-row">
@@ -169,6 +298,6 @@
       <footer class="footer"><span>DocuMind 로컬 작업공간</span><a href="../README.md">프로젝트 문서</a></footer>
       </div>
     </main>
-    <script src="./app.js" defer></script>
+    <script src="./app.js?v=2026110805" defer></script>
   </body>
 </html>

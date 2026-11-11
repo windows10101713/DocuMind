@@ -5,20 +5,25 @@ from pathlib import Path, PurePosixPath
 from uuid import UUID, uuid4
 import base64
 import json
+import os
 import re
 import shutil
 import stat
+import tempfile
 import zipfile
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.ai import generate_workspace_plan
 from app.auth import AuthenticatedUser, get_current_user
 from app.parsers import DOCUMENT_EXTENSIONS, extract_document_text, validate_document_content
+from app.text_edits import apply_text_patches
 
 router = APIRouter(prefix="/api/workspaces", tags=["workspaces"])
-WORKSPACE_ROOT = Path(__file__).resolve().parents[1] / "workspaces"
+DATA_DIR = Path(os.getenv("DOCUMIND_DATA_DIR", str(Path(__file__).resolve().parents[1])))
+WORKSPACE_ROOT = DATA_DIR / "workspaces"
 WORKSPACE_ROOT.mkdir(parents=True, exist_ok=True)
 
 MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -29,8 +34,8 @@ MAX_WORKSPACE_BYTES = 500 * 1024 * 1024
 MAX_FILES_PER_WORKSPACE = 2000
 MAX_FOLDER_FILES = 500
 MAX_ARCHIVE_RATIO = 100
-MAX_EDIT_BYTES = 512 * 1024
-MAX_AI_CONTEXT_CHARS = 80_000
+MAX_EDIT_BYTES = 1024 * 1024
+MAX_AI_CONTEXT_CHARS = 1_048_576
 MAX_AI_CONTEXT_FILES = 80
 MAX_IMAGE_PREVIEW_BYTES = 2 * 1024 * 1024
 METADATA_NAME = ".documind-workspace.json"
@@ -61,10 +66,16 @@ class WorkspacePrompt(BaseModel):
     mode: str = Field(default="analysis", pattern="^(analysis|edit)$")
 
 
+class TextPatch(BaseModel):
+    find: str = Field(min_length=1, max_length=MAX_EDIT_BYTES)
+    replacement: str = Field(max_length=MAX_EDIT_BYTES)
+
+
 class ChangeOperation(BaseModel):
-    operation: str = Field(pattern="^(write|delete)$")
+    operation: str = Field(pattern="^(write|delete|patch)$")
     path: str = Field(min_length=1, max_length=240)
     content: str | None = Field(default=None, max_length=MAX_EDIT_BYTES)
+    patches: list[TextPatch] | None = Field(default=None, max_length=20)
     reason: str = Field(default="", max_length=500)
 
 
@@ -255,6 +266,22 @@ def _create_workspace(name: str, owner_id: str) -> tuple[str, Path]:
     return workspace_id, root
 
 
+def purge_workspaces_for_users(user_ids: set[str]) -> None:
+    root_path = WORKSPACE_ROOT.resolve()
+    for root in WORKSPACE_ROOT.iterdir():
+        if root.is_symlink() or not root.is_dir():
+            continue
+        resolved_root = root.resolve()
+        if resolved_root.parent != root_path:
+            continue
+        try:
+            metadata = json.loads((resolved_root / METADATA_NAME).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if metadata.get("owner_id") in user_ids:
+            shutil.rmtree(resolved_root)
+
+
 def _write_bytes(root: Path, relative_path: str, content: bytes) -> None:
     target = _safe_target(root, relative_path, create_parent=True)
     temporary = target.with_name(f".{target.name}.{uuid4().hex}.tmp")
@@ -415,6 +442,31 @@ def list_workspace_files(workspace_id: str, user: AuthenticatedUser = Depends(ge
     return {"workspace": metadata, "items": entries, "total": len(entries)}
 
 
+@router.get("/{workspace_id}/download")
+def download_workspace(workspace_id: str, user: AuthenticatedUser = Depends(get_current_user)) -> StreamingResponse:
+    root = _workspace_path(workspace_id, user.id)
+    archive = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024, mode="w+b")
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
+        for entry in _file_entries(root):
+            target = _safe_target(root, entry["path"])
+            if target.is_file():
+                zipped.write(target, entry["path"])
+    archive.seek(0)
+
+    def stream_archive():
+        try:
+            while content := archive.read(1024 * 1024):
+                yield content
+        finally:
+            archive.close()
+
+    return StreamingResponse(
+        stream_archive(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="documind-workspace.zip"'},
+    )
+
+
 @router.get("/{workspace_id}/file")
 def read_workspace_file(workspace_id: str, path: str, user: AuthenticatedUser = Depends(get_current_user)) -> dict:
     root = _workspace_path(workspace_id, user.id)
@@ -424,7 +476,7 @@ def read_workspace_file(workspace_id: str, path: str, user: AuthenticatedUser = 
         raise fail("FILE_NOT_FOUND", "작업공간에서 파일을 찾을 수 없습니다.", 404)
     extension = _file_extension(relative)
     if extension not in IMAGE_EXTENSIONS and target.stat().st_size > MAX_EDIT_BYTES:
-        raise fail("FILE_TOO_LARGE_TO_READ", "미리보기는 파일당 512KB까지 지원합니다.", 413)
+        raise fail("FILE_TOO_LARGE_TO_READ", "미리보기는 파일당 1MB까지 지원합니다.", 413)
     if extension in IMAGE_EXTENSIONS and target.stat().st_size > MAX_IMAGE_PREVIEW_BYTES:
         return {"path": relative, "content": "이미지는 작업공간에 보존되며 2MB 초과 이미지는 브라우저 미리보기를 생략합니다.", "sha256": sha256(target.read_bytes()).hexdigest(), "size": target.stat().st_size}
     content = target.read_bytes()
@@ -439,6 +491,16 @@ def read_workspace_file(workspace_id: str, path: str, user: AuthenticatedUser = 
             raise fail("BINARY_CONTENT_NOT_ALLOWED", "바이너리 파일은 텍스트 미리보기를 지원하지 않습니다.")
         text = content.decode("utf-8", errors="replace")
     return {"path": relative, "content": text, "sha256": sha256(content).hexdigest(), "size": len(content)}
+
+
+@router.get("/{workspace_id}/raw-file")
+def download_workspace_file(workspace_id: str, path: str, user: AuthenticatedUser = Depends(get_current_user)) -> FileResponse:
+    root = _workspace_path(workspace_id, user.id)
+    relative = _validate_file_path(path)
+    target = _safe_target(root, relative)
+    if not target.is_file():
+        raise fail("FILE_NOT_FOUND", "작업공간에서 파일을 찾을 수 없습니다.", 404)
+    return FileResponse(target, filename=Path(relative).name, media_type="application/octet-stream")
 
 
 @router.post("/{workspace_id}/assistant")
@@ -479,15 +541,21 @@ def ask_workspace(
 
     if not files:
         raise fail("NO_READABLE_FILES", "AI가 읽을 수 있는 텍스트 파일이 작업공간에 없습니다.", 422)
+    language_instruction = (
+        "Answer in Korean, even if the workspace files are written in another language."
+        if re.search(r"[가-힣]", request.prompt)
+        else "Answer in the same language as the user's request; use Korean if the language is unclear."
+    )
     if request.mode == "analysis":
         prompt = (
-            "Read-only analysis mode. Answer the user's question using the supplied files. "
+            f"Read-only analysis mode. {language_instruction} Answer the user's question using the supplied files. "
             "Do not propose writes or deletes; return an empty operations array.\n\n"
             + request.prompt
         )
     else:
         prompt = (
-            "Edit mode. Propose only the requested file changes; do not claim they are applied.\n\n"
+            f"Edit mode. {language_instruction} Propose only the requested file changes; do not claim they are applied. "
+            "For large files, use exact-match patch operations instead of a full-file replacement.\n\n"
             + request.prompt
         )
     try:
@@ -516,23 +584,43 @@ def ask_workspace(
                 continue
             current_hash = sha256(target.read_bytes()).hexdigest() if target.is_file() else None
             current_size = target.stat().st_size if target.is_file() else 0
+            operation_kind = operation.operation
+            proposed_content = operation.content
+            patch_count = 0
+            if operation.operation == "patch":
+                if current_hash is None or operation.patches is None:
+                    raise ValueError("PATCH_REQUIRES_EXISTING_FILE")
+                try:
+                    source_text = target.read_bytes().decode("utf-8-sig")
+                    proposed_content = apply_text_patches(
+                        source_text,
+                        [patch.model_dump() for patch in operation.patches],
+                    )
+                except (UnicodeDecodeError, ValueError) as exception:
+                    raise ValueError("PATCH_TARGET_NOT_UNIQUE_OR_NOT_UTF8") from exception
+                operation_kind = "write"
+                patch_count = len(operation.patches)
             before_content = None
             if target.is_file() and current_size <= MAX_EDIT_BYTES and _file_extension(relative) in TEXT_EXTENSIONS:
                 previous_bytes = target.read_bytes()
                 if b"\x00" not in previous_bytes:
                     before_content = previous_bytes.decode("utf-8", errors="replace")
-            if operation.operation == "delete" and current_hash is None:
+            if operation_kind == "delete" and current_hash is None:
                 continue
-            if operation.operation == "write" and operation.content is None:
+            if operation_kind == "write" and proposed_content is None:
                 continue
+            if operation_kind == "write" and len(proposed_content.encode("utf-8")) > MAX_EDIT_BYTES:
+                raise ValueError("EDIT_TOO_LARGE")
             operations.append({
-                "operation": operation.operation,
+                "operation": operation_kind,
                 "path": relative,
-                "content": operation.content,
+                "content": proposed_content,
                 "reason": operation.reason,
                 "expected_sha256": current_hash,
                 "expected_size": current_size,
+                "proposed_size": len(proposed_content.encode("utf-8")) if operation_kind == "write" and proposed_content is not None else 0,
                 "before_content": before_content,
+                "patch_count": patch_count,
             })
     except Exception as exception:
         raise fail("INVALID_AI_CHANGESET", "AI가 안전한 변경안 형식으로 응답하지 않아 적용 제안을 중단했습니다.", 502) from exception
@@ -578,7 +666,7 @@ def apply_workspace_changes(
         if operation["operation"] == "write":
             content = operation["content"].encode("utf-8")
             if len(content) > MAX_EDIT_BYTES:
-                raise fail("EDIT_TOO_LARGE", "AI가 제안하는 파일 수정은 UTF-8 기준 512KB까지 허용됩니다.", 413)
+                raise fail("EDIT_TOO_LARGE", "AI가 제안하는 파일 수정은 UTF-8 기준 1MB까지 허용됩니다.", 413)
             _validate_file_bytes(operation["path"], content)
             if operation["expected_sha256"] is None:
                 projected_count += 1
