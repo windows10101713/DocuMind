@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Azure OpenAI 기반 일정/메모/조사 AI 웹앱" />
+    <title>Life Plan Scheduler AI</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b66f6'/%3E%3Ctext x='32' y='42' font-size='30' text-anchor='middle' fill='white' font-family='Arial'%3EAI%3C/text%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="main.css" />
+    <script>
+      // 테마 깜빡임 방지를 위해 CSS 적용 전에 즉시 실행
+      (function () {
+        var saved = localStorage.getItem("lps-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = saved || (prefersDark ? "dark" : "light");
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="hero">
+        <h1>Life Plan Scheduler AI</h1>
+        <p>설정 화면 없이 바로 쓰는 Azure OpenAI 기반 일정/메모 AI입니다. 입력 후 전송하면 즉시 AI가 정리합니다.</p>
+        <div class="status-row">
+          <span class="pill" id="ai-status" role="status" aria-live="polite">Azure 연결 확인 중...</span>
+          <span class="pill" id="usage-status" role="status" aria-live="polite">오늘 대화 0회</span>
+          <span class="pill" id="db-status" role="status" aria-live="polite">DB 동기화 대기 중</span>
+          <span class="pill" id="auth-status" role="status" aria-live="polite">로그인 안 함</span>
+        </div>
+        <div class="user-row">
+          <input id="user-name" type="text" placeholder="사용자 이름 (예: minji)" aria-label="사용자 이름" />
+          <button id="user-switch" type="button">전환</button>
+          <button id="settings-toggle" type="button">설정</button>
+          <button id="theme-toggle" type="button" class="theme-toggle" aria-label="다크모드/화이트모드 전환">🌙 다크모드</button>
+        </div>
+        <div class="auth-row" id="auth-row">
+          <input id="auth-username" type="text" placeholder="아이디" aria-label="로그인 아이디" autocomplete="username" />
+          <input id="auth-password" type="password" placeholder="비밀번호 (6자 이상)" aria-label="로그인 비밀번호" autocomplete="current-password" />
+          <button id="auth-login" type="button">로그인</button>
+          <button id="auth-register" type="button">회원가입</button>
+          <button id="auth-logout" type="button" class="is-hidden">로그아웃</button>
+        </div>
+      </header>
+
+      <section id="settings-panel" class="panel settings-panel is-hidden">
+        <h3>사용자 설정</h3>
+        <div class="settings-grid">
+          <label>
+            모델
+            <input id="settings-model" type="text" placeholder="gpt-4.1-mini-gs" />
+          </label>
+          <label>
+            temperature (0~1)
+            <input id="settings-temperature" type="number" min="0" max="1" step="0.1" />
+          </label>
+          <label>
+            max_tokens (128~4096)
+            <input id="settings-max-tokens" type="number" min="128" max="4096" step="10" />
+          </label>
+        </div>
+        <div class="settings-actions">
+          <button id="settings-save" type="button">설정 저장</button>
+          <span class="small" id="settings-status"></span>
+        </div>
+
+        <h3 class="settings-subheading">화면 개인화</h3>
+        <div class="settings-grid">
+          <label>
+            글자 크기
+            <select id="settings-font-size">
+              <option value="small">작게</option>
+              <option value="medium">보통</option>
+              <option value="large">크게</option>
+            </select>
+          </label>
+          <label>
+            채팅 밀도
+            <select id="settings-density">
+              <option value="comfortable">여유롭게</option>
+              <option value="compact">촘촘하게</option>
+            </select>
+          </label>
+        </div>
+
+        <h3 class="settings-subheading">내 데이터 보호 (PIN)</h3>
+        <p class="small">PIN을 설정하면 같은 이름을 쓰더라도 PIN을 아는 사람만 내 대화/설정을 불러오거나 저장할 수 있습니다.</p>
+        <div class="settings-grid">
+          <label>
+            기존 PIN (있을 때만)
+            <input id="settings-old-pin" type="password" autocomplete="off" placeholder="****" />
+          </label>
+          <label>
+            새 PIN (4자리 이상)
+            <input id="settings-new-pin" type="password" autocomplete="off" placeholder="****" />
+          </label>
+        </div>
+        <div class="settings-actions">
+          <button id="pin-save" type="button">PIN 설정/변경</button>
+          <span class="small" id="pin-status"></span>
+        </div>
+      </section>
+
+      <main class="layout">
+        <section class="panel">
+          <div class="quick-actions">
+            <button type="button" onclick="quickSend('내일 오후 3시 팀 회의 추가해줘')">회의 추가</button>
+            <button type="button" onclick="quickSend('오늘 해야 할 일 우선순위 정리해줘')">우선순위 정리</button>
+            <button type="button" onclick="quickSend('약 복용과 운동 루틴 리마인드 해줘')">건강 루틴</button>
+            <button type="button" onclick="quickSend('이번 주 공부 계획 세워줘')">공부 계획</button>
+            <button id="export-json" type="button">내보내기 JSON</button>
+            <button type="button" class="danger" onclick="clearAll()">초기화</button>
+          </div>
+
+          <div class="chat" id="chat" role="log" aria-live="polite" aria-label="대화 내용"></div>
+
+          <div class="input-row">
+            <textarea id="input" placeholder="예: 내일 오전 10시에 병원 예약 잡고 준비 시간도 포함해줘" aria-label="메시지 입력"></textarea>
+            <button id="send" type="button">전송</button>
+          </div>
+        </section>
+
+        <aside class="panel sidebar">
+          <div class="card">
+            <div class="big" id="count-msg">0</div>
+            <div class="small">총 메시지</div>
+          </div>
+          <div class="card">
+            <div class="big" id="count-item">0</div>
+            <div class="small">추출된 일정/메모</div>
+          </div>
+
+          <h3>최근 추출 항목</h3>
+          <div id="items"></div>
+        </aside>
+      </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>
